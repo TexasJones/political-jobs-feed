@@ -108,6 +108,8 @@ GREENHOUSE_BOARDS = [
                                   # (Statehouse Reporter, Managing Editor roles across AZ, IN, NC,
                                   # CA and others). Confirmed live; fills a real gap national
                                   # outlets don't cover -- state and local political reporting.
+    # Civic tech
+    "codeforamerica",           # Code for America — checked 2026-11-30; low volume, remote US
 ]
 
 GREENHOUSE_NAMES = {
@@ -138,6 +140,7 @@ GREENHOUSE_NAMES = {
     "centerforamericanprogress": "Center for American Progress",
     "reproductivefreedomforall": "Reproductive Freedom for All",
     "stateaffairs": "State Affairs",
+    "codeforamerica": "Code for America",
 }
 
 LEVER_COMPANIES = [
@@ -173,6 +176,9 @@ LEVER_COMPANIES = [
                                   # tech/legal/privacy roles, so it's gated by
                                   # LEVER_REQUIRE_POLICY_KEYWORD_COMPANIES below, same
                                   # pattern as ASHBY_REQUIRE_POLICY_KEYWORD_BOARDS.
+    "commoncause",              # Common Cause — checked 2026-11-30; state and legislative roles
+    "ppfa",                     # Planned Parenthood — checked 2026-11-30; mostly back-office
+                                  # roles, so gated by LEVER_REQUIRE_TITLE_KEYWORDS below.
 ]
 
 LEVER_NAMES = {
@@ -185,6 +191,8 @@ LEVER_NAMES = {
     "aisafety": "Center for AI Safety",
     "standtogether": "Stand Together",
     "proof": "Proof",
+    "commoncause": "Common Cause",
+    "ppfa": "Planned Parenthood",
 }
 
 # Some Lever boards belong to companies large enough that most of their
@@ -195,6 +203,18 @@ LEVER_NAMES = {
 # pattern as ASHBY_REQUIRE_POLICY_KEYWORD_BOARDS, applied to Lever.
 LEVER_REQUIRE_POLICY_KEYWORD_COMPANIES = {
     "proof",
+}
+
+# Stricter gate: the TITLE itself must contain one of these terms. Used
+# where nearly every description mentions policy/advocacy (so the keyword
+# gate above would filter little) but most roles are fundraising, finance,
+# HR or IT. The global title blocklist still applies on top of this.
+LEVER_REQUIRE_TITLE_KEYWORDS = {
+    "ppfa": (
+        "advocacy", "policy", "political", "campaign", "government",
+        "legislative", "public affairs", "communications", "organizer",
+        "organizing",
+    ),
 }
 
 # Some Greenhouse boards belong to holding companies that re-list their
@@ -459,6 +479,9 @@ COMPANY_DOMAINS = {
     "Reproductive Freedom for All": "reproductivefreedomforall.org",
     "State Affairs": "stateaffairs.com",
     "Stand Together": "standtogether.org",
+    "Code for America": "codeforamerica.org",
+    "Common Cause": "commoncause.org",
+    "Planned Parenthood": "plannedparenthood.org",
     # Unverified guess — Proof's site is proof.com but this hasn't been
     # spot-checked against the real logo the way the others above have.
     # Confirm on first appearance in Job Boardly and correct via
@@ -1125,6 +1148,11 @@ def fetch_lever():
 
                 if company in LEVER_REQUIRE_POLICY_KEYWORD_COMPANIES and not has_policy_signal(title, desc):
                     log.info("Skipping (no policy/advocacy signal): %s @ %s", title, display_name)
+                    continue
+
+                required = LEVER_REQUIRE_TITLE_KEYWORDS.get(company)
+                if required and not any(term in title.lower() for term in required):
+                    log.info("Skipping (title not on topic): %s @ %s", title, display_name)
                     continue
 
                 if title and job_id:
