@@ -845,7 +845,7 @@ def format_description(raw: str, limit: int = DESCRIPTION_MAX_CHARS) -> str:
 def lever_body(j: dict) -> str:
     """Lever splits a posting into intro, lists and closing text; join them."""
     parts = [j.get("description", "") or j.get("descriptionPlain", "") or ""]
-    for x in j.get("lists", []):
+    for x in j.get("lists") or []:
         parts.append(f"<h3>{html.escape(x.get('text', '') or '')}</h3><ul>{x.get('content', '') or ''}</ul>")
     parts.append(j.get("salaryDescription", "") or "")
     parts.append(j.get("additional", "") or "")
@@ -1097,10 +1097,6 @@ def add_job(source, raw_id, title, company, apply_url,
             description="", location="", posted=None,
             body=None):
 
-    # Some boards put the job title in the location field.
-    if location and location.strip().lower() == title.strip().lower():
-        location = ""
-
     if is_blocked(title):
         log.info("Skipping (blocklist): %s @ %s", title, company)
         return
@@ -1115,6 +1111,10 @@ def add_job(source, raw_id, title, company, apply_url,
     description = truncate(clean(description))  # used only for sorting into categories
     category = guess_category(title, description)
     location_type = classify_location_type(location, description)
+    # Some boards put the job title in the location field. Blank it only after
+    # reading it above, since the title may say "Remote".
+    if location and location.strip().lower() == title.strip().lower():
+        location = ""
     employment_type = guess_employment_type(title)
     location_limit = guess_location_limit(location)
     logo_url = get_company_logo(company.strip())
@@ -1279,7 +1279,9 @@ def fetch_lever():
                 apply_url = j.get("hostedUrl", j.get("applyUrl", ""))
                 desc = j.get("descriptionPlain", "") or j.get("description", "")
 
-                categories = j.get("categories", {})
+                categories = j.get("categories") or {}
+                if "resume pool" in (categories.get("department") or "").lower():
+                    continue  # a standing resume pool, not an opening
                 location = categories.get("location", "")
                 if not location:
                     lists = j.get("lists", [])
