@@ -72,6 +72,8 @@ GREENHOUSE_BOARDS = [
     "glenechogroup",            # Glen Echo Group — Orchestra company; confirmed separate board,
                                  # same situation as BerlinRosen/Civitas. Same ordering requirement
                                  # as civitaspublicaffairs above -- must stay before "orchestra".
+    "inkhousehq",               # InkHouse — PR agency, also re-listed on Orchestra's board. Same
+                                 # ordering requirement -- must stay before "orchestra".
     "orchestra",                # Orchestra (BerlinRosen, Civitas Public Affairs, Glen Echo Group)
     "voxglobal",                # VOX Global — bipartisan public affairs, Omnicom
     "ketchumuscareers",         # Ketchum US — corporate reputation, earned media, public affairs
@@ -108,10 +110,7 @@ GREENHOUSE_BOARDS = [
                                   # (Statehouse Reporter, Managing Editor roles across AZ, IN, NC,
                                   # CA and others). Confirmed live; fills a real gap national
                                   # outlets don't cover -- state and local political reporting.
-    # Civic tech
-    "inkhousehq",                # InkHouse — PR agency (Waltham MA HQ, offices in SF/NYC/Seattle/
-                                  # San Diego); confirmed live, 4 openings as of 2026-10-08. Not
-                                  # DC-specific but added per explicit request.
+    # PR & communications agencies
     "purplestrategies",          # Purple Strategies — bipartisan comms firm; confirmed live,
                                   # 4 openings as of 2026-10-08. NOTE: the boards-api.greenhouse.io
                                   # JSON endpoint returned only 2 jobs when spot-checked, while the
@@ -123,6 +122,7 @@ GREENHOUSE_BOARDS = [
                                   # live, 1 opening as of 2026-10-08.
     "mbooth",                    # M Booth — PR agency (health/consumer focus); confirmed live,
                                   # 29 openings as of 2026-10-08.
+    # Civic tech
     "codeforamerica",           # Code for America — checked 2026-11-30; low volume, remote US
 ]
 
@@ -194,11 +194,8 @@ LEVER_COMPANIES = [
                                   # pattern as ASHBY_REQUIRE_POLICY_KEYWORD_BOARDS.
     "MissionWired",              # MissionWired — progressive digital fundraising agency.
                                   # NOTE: slug is case-sensitive -- "MissionWired" works,
-                                  # "missionwired" (lowercase) 404s. Confirmed live, 6
-                                  # postings as of 2026-10-08, most of them "Resume Pool"
-                                  # rolling listings (e.g. "Resume Pool: Product and
-                                  # Engineering") rather than single named roles -- expect
-                                  # that framing to show up as-is in the feed.
+                                  # "missionwired" (lowercase) 404s. Its "Resume Pools"
+                                  # department is skipped in fetch_lever().
     "commoncause",              # Common Cause — checked 2026-11-30; state and legislative roles
     "ppfa",                     # Planned Parenthood — checked 2026-11-30; mostly back-office
                                   # roles, so gated by LEVER_REQUIRE_TITLE_KEYWORDS below.
@@ -254,7 +251,7 @@ LEVER_REQUIRE_TITLE_KEYWORDS = {
 # false-collapsing two unrelated firms that happen to post similarly
 # titled roles in the same city.
 GREENHOUSE_NETWORK_GROUPS = {
-    "orchestra_network": {"orchestra", "berlinrosen", "civitaspublicaffairs", "glenechogroup"},
+    "orchestra_network": {"orchestra", "berlinrosen", "civitaspublicaffairs", "glenechogroup", "inkhousehq"},
 }
 
 # Some Greenhouse boards cover multiple offices/countries, but we only want
@@ -837,7 +834,7 @@ def format_description(raw: str, limit: int = DESCRIPTION_MAX_CHARS) -> str:
     out = "".join(parser.out) + "".join(f"</{t}>" for t in reversed(parser.open))
     emptied = 1
     while emptied:  # removing an empty tag can leave its parent empty
-        out, emptied = re.subn(r"<(p|li|ul|ol|strong|b|em|i|h2|h3|h4)>\s*(?:<br>\s*)*</\1>", "", out)
+        out, emptied = re.subn(r"<(p|li|ul|ol|strong|b|em|i|h2|h3|h4)>(\s*)(?:<br>\s*)*</\1>", r"\2", out)
     out = re.sub(r"\s+", " ", out).strip()
     return out + CUT_NOTE if parser.cut else out
 
@@ -1108,7 +1105,7 @@ def add_job(source, raw_id, title, company, apply_url,
     seen.add(job_id)
 
     shown = format_description(body or description)
-    description = truncate(clean(description))  # used only for sorting into categories
+    description = truncate(clean(description))  # used only for category and remote/hybrid/onsite
     category = guess_category(title, description)
     location_type = classify_location_type(location, description)
     # Some boards put the job title in the location field. Blank it only after
