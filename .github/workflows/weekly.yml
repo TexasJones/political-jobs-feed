@@ -1,12 +1,9 @@
 name: Daily Jobs Feed
 on:
   schedule:
-    # Was weekly (0 8 * * MON) -- bumped to daily at 08:00 UTC so feed.xml
-    # is fresh every day before Polly Brief runs at noon UTC (see
-    # Polly-brief/.github/workflows/*.yml). A weekly-refreshed feed feeding
-    # a daily "New Today" stat meant that stat was 0 on every day except
-    # the one right after Monday's scrape -- this closes that gap.
-    - cron: "0 8 * * *"
+    # Polly Brief sends about 13:30 UTC. GitHub has started this job up to
+    # eight hours late, so run it the evening before.
+    - cron: "17 23 * * *"
   workflow_dispatch:
 jobs:
   build:
@@ -28,6 +25,7 @@ jobs:
         run: |
           git config user.name "github-actions"
           git config user.email "actions@github.com"
-          git add feed.xml
+          git add feed.xml job_history.json hiring_pulse.json
           git diff --staged --quiet || git commit -m "Daily update: jobs feed"
+          git pull --rebase
           git push

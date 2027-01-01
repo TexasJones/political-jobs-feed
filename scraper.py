@@ -1,6 +1,7 @@
 import re
 import json
 import html
+from html.parser import HTMLParser
 import logging
 import time
 import hashlib
@@ -102,13 +103,26 @@ GREENHOUSE_BOARDS = [
     "semafor",
     "voxmedia",                 # Vox Media
     # Policy think tanks & advocacy — added, confirmed live via job-boards.greenhouse.io
-    "centerforamericanprogress",  # Center for American Progress — progressive policy think tank
     "reproductivefreedomforall",  # Reproductive Freedom for All (formerly NARAL Pro-Choice America)
     "stateaffairs",              # State Affairs — state-level political/statehouse journalism
                                   # (Statehouse Reporter, Managing Editor roles across AZ, IN, NC,
                                   # CA and others). Confirmed live; fills a real gap national
                                   # outlets don't cover -- state and local political reporting.
     # Civic tech
+    "inkhousehq",                # InkHouse — PR agency (Waltham MA HQ, offices in SF/NYC/Seattle/
+                                  # San Diego); confirmed live, 4 openings as of 2026-10-08. Not
+                                  # DC-specific but added per explicit request.
+    "purplestrategies",          # Purple Strategies — bipartisan comms firm; confirmed live,
+                                  # 4 openings as of 2026-10-08. NOTE: the boards-api.greenhouse.io
+                                  # JSON endpoint returned only 2 jobs when spot-checked, while the
+                                  # public job-boards.greenhouse.io page showed 4 -- a brief
+                                  # API/page sync lag was observed during verification, not a
+                                  # config error. If this board looks under-counted in production,
+                                  # that's the likely cause, not a broken slug.
+    "vaynerx",                   # VaynerX — Gary Vaynerchuk's media holding company; confirmed
+                                  # live, 1 opening as of 2026-10-08.
+    "mbooth",                    # M Booth — PR agency (health/consumer focus); confirmed live,
+                                  # 29 openings as of 2026-10-08.
     "codeforamerica",           # Code for America — checked 2026-11-30; low volume, remote US
 ]
 
@@ -137,16 +151,18 @@ GREENHOUSE_NAMES = {
     "axios": "Axios",
     "semafor": "Semafor",
     "voxmedia": "Vox Media",
-    "centerforamericanprogress": "Center for American Progress",
     "reproductivefreedomforall": "Reproductive Freedom for All",
     "stateaffairs": "State Affairs",
+    "inkhousehq": "InkHouse",
+    "purplestrategies": "Purple Strategies",
+    "vaynerx": "VaynerX",
+    "mbooth": "M Booth",
     "codeforamerica": "Code for America",
 }
 
 LEVER_COMPANIES = [
     # Progressive political orgs
     "emilyslist",               # EMILY's List — confirmed working
-    "dnc",                      # Democratic National Committee — returns 0 jobs (board exists)
     # Public affairs & comms firms
     "globalstrategygroup",      # Global Strategy Group — confirmed working
     # Political media & policy journalism
@@ -176,6 +192,13 @@ LEVER_COMPANIES = [
                                   # tech/legal/privacy roles, so it's gated by
                                   # LEVER_REQUIRE_POLICY_KEYWORD_COMPANIES below, same
                                   # pattern as ASHBY_REQUIRE_POLICY_KEYWORD_BOARDS.
+    "MissionWired",              # MissionWired — progressive digital fundraising agency.
+                                  # NOTE: slug is case-sensitive -- "MissionWired" works,
+                                  # "missionwired" (lowercase) 404s. Confirmed live, 6
+                                  # postings as of 2026-10-08, most of them "Resume Pool"
+                                  # rolling listings (e.g. "Resume Pool: Product and
+                                  # Engineering") rather than single named roles -- expect
+                                  # that framing to show up as-is in the feed.
     "commoncause",              # Common Cause — checked 2026-11-30; state and legislative roles
     "ppfa",                     # Planned Parenthood — checked 2026-11-30; mostly back-office
                                   # roles, so gated by LEVER_REQUIRE_TITLE_KEYWORDS below.
@@ -183,12 +206,12 @@ LEVER_COMPANIES = [
 
 LEVER_NAMES = {
     "emilyslist": "EMILY's List",
-    "dnc": "Democratic National Committee",
     "globalstrategygroup": "Global Strategy Group",
     "fiscalnote": "FiscalNote",
     "thefp": "The Free Press",
     "sierraclub": "Sierra Club",
     "aisafety": "Center for AI Safety",
+    "MissionWired": "MissionWired",
     "standtogether": "Stand Together",
     "proof": "Proof",
     "commoncause": "Common Cause",
@@ -382,12 +405,15 @@ WORKABLE_COMPANIES = [
                                         # filter exists yet, unlike GREENHOUSE_US_ONLY_BOARDS).
     "movement-labs",                   # Movement Labs — progressive digital/data/field incubator and
                                         # consulting firm; spans digital, field/campaign, and grassroots.
+    "middle-seat",                     # Middle Seat — progressive digital agency; confirmed live,
+                                        # 10 openings as of 2026-10-08.
 ]
 
 WORKABLE_NAMES = {
     "fp1-strategies": "FP1 Strategies",
     "bully-pulpit-international-1": "Bully Pulpit International",
     "movement-labs": "Movement Labs",
+    "middle-seat": "Middle Seat",
 }
 
 WORKDAY_COMPANIES = [
@@ -641,8 +667,14 @@ TITLE_BLOCKLIST_WHOLE_WORD = [
 ]
 
 
+# "Openings" that are not real jobs.
+PLACEHOLDER_TITLE = re.compile(r"don[\u2019']?t see (your|a|the)|interested in working at|resume pool|general (interest )?application|future openings")
+
+
 def is_blocked(title: str) -> bool:
     t = title.lower()
+    if PLACEHOLDER_TITLE.search(t):
+        return True
     if any(term in t for term in TITLE_BLOCKLIST_SUBSTRING):
         return True
     if any(re.search(pattern, t) for pattern in TITLE_BLOCKLIST_WHOLE_WORD):
@@ -696,7 +728,8 @@ CATEGORY_RULES = {
 
 def guess_category(title: str, desc: str = "") -> str:
     text = f"{title} {desc}".lower()
-    scores = {cat: sum(k in text for k in kws) for cat, kws in CATEGORY_RULES.items()}
+    # Match at the start of a word, so "house" does not match "warehouse".
+    scores = {cat: sum(bool(re.search(r"\b" + re.escape(k), text)) for k in kws) for cat, kws in CATEGORY_RULES.items()}
     best = max(scores, key=scores.get)
     return best if scores[best] > 0 else "Government & Policy"
 
@@ -716,6 +749,107 @@ def truncate(text: str, max_chars: int = 1500) -> str:
     if len(text) <= max_chars:
         return text
     return text[:max_chars].rsplit(" ", 1)[0]
+
+
+# ─────────────────────────────────────────────
+# Description shown on the job page
+#
+# The board renders HTML, so keep simple formatting (paragraphs, lists,
+# headings, bold, links), drop everything else, and only cut very long
+# postings, at the end of a block, with all tags closed.
+# ─────────────────────────────────────────────
+
+DESCRIPTION_MAX_CHARS = 8000  # visible text, not counting tags
+KEEP_TAGS = {"p", "ul", "ol", "li", "strong", "b", "em", "i", "h2", "h3", "h4", "br", "a"}
+BLOCK_TAGS = {"p", "ul", "ol", "li", "h2", "h3", "h4"}
+TAG_ALIASES = {"h1": "h2", "h5": "h4", "h6": "h4", "div": "p"}
+CUT_NOTE = "<p><em>Description shortened. Use Apply to read the full posting.</em></p>"
+
+
+class _Formatter(HTMLParser):
+    def __init__(self, limit):
+        super().__init__(convert_charrefs=True)
+        self.limit, self.used, self.cut, self.skip = limit, 0, False, 0
+        self.out, self.open = [], []
+
+    def handle_starttag(self, tag, attrs):
+        if tag in ("script", "style"):
+            self.skip += 1
+            return
+        tag = TAG_ALIASES.get(tag, tag)
+        if self.cut or self.skip or tag not in KEEP_TAGS:
+            return
+        if tag == "br":
+            self.out.append("<br>")
+            return
+        if tag in BLOCK_TAGS and self.used >= self.limit:
+            self.cut = True
+            return
+        if tag in BLOCK_TAGS and "p" in self.open:
+            self.handle_endtag("p")  # a paragraph cannot hold another block
+        attr = ""
+        if tag == "a":
+            href = (dict(attrs).get("href") or "").strip()
+            if not re.match(r"(https?:|mailto:)", href, re.I):
+                return
+            attr = f' href="{html.escape(href)}"'
+        self.out.append(f"<{tag}{attr}>")
+        self.open.append(tag)
+
+    def handle_endtag(self, tag):
+        if tag in ("script", "style"):
+            self.skip = max(self.skip - 1, 0)
+            return
+        tag = TAG_ALIASES.get(tag, tag)
+        if tag not in self.open:
+            return
+        while self.open:
+            closed = self.open.pop()
+            self.out.append(f"</{closed}>")
+            if closed == tag:
+                break
+
+    def handle_data(self, data):
+        if self.cut or self.skip:
+            return
+        data = re.sub(r"[\x00-\x08\x0b-\x1f\x7f]", " ", data)
+        data = re.sub(r"\s+", " ", data)
+        # A single enormous block is cut at a word, never mid-tag.
+        room = self.limit + 1000 - self.used
+        if len(data) > room:
+            data = data[:max(room, 0)].rsplit(" ", 1)[0]
+            self.cut = True
+        self.used += len(data)
+        self.out.append(html.escape(data, quote=False))
+
+
+def format_description(raw: str, limit: int = DESCRIPTION_MAX_CHARS) -> str:
+    raw = raw or ""
+    # Greenhouse sends its HTML escaped; turn it back into tags first.
+    if "&lt;" in raw and not re.search(r"<[a-zA-Z/]", raw):
+        raw = html.unescape(raw)
+    if not re.search(r"</?[a-zA-Z][^>]*>", raw):  # plain text: keep line breaks as paragraphs
+        raw = "".join(f"<p>{html.escape(line.strip())}</p>"
+                      for line in html.unescape(raw).splitlines() if line.strip())
+    parser = _Formatter(limit)
+    parser.feed(raw)
+    parser.close()
+    out = "".join(parser.out) + "".join(f"</{t}>" for t in reversed(parser.open))
+    emptied = 1
+    while emptied:  # removing an empty tag can leave its parent empty
+        out, emptied = re.subn(r"<(p|li|ul|ol|strong|b|em|i|h2|h3|h4)>\s*(?:<br>\s*)*</\1>", "", out)
+    out = re.sub(r"\s+", " ", out).strip()
+    return out + CUT_NOTE if parser.cut else out
+
+
+def lever_body(j: dict) -> str:
+    """Lever splits a posting into intro, lists and closing text; join them."""
+    parts = [j.get("description", "") or j.get("descriptionPlain", "") or ""]
+    for x in j.get("lists", []):
+        parts.append(f"<h3>{html.escape(x.get('text', '') or '')}</h3><ul>{x.get('content', '') or ''}</ul>")
+    parts.append(j.get("salaryDescription", "") or "")
+    parts.append(j.get("additional", "") or "")
+    return "".join(parts)
 
 
 def slugify(text: str) -> str:
@@ -753,9 +887,10 @@ LOCATION_TYPE_LABELS = {
 
 def guess_employment_type(title: str) -> str:
     t = title.lower()
-    if any(k in t for k in ["intern", "fellowship", "fellow"]):
+    # Whole words only: "Internal" and "International" are not internships.
+    if re.search(r"\b(interns?|internships?|fellows?|fellowships?)\b", t):
         return "INTERN"
-    if any(k in t for k in ["temporary", "temp ", "term-limited", "contract"]):
+    if re.search(r"\b(temporary|temp|term-limited|contract|contractor)\b", t):
         return "CONTRACTOR"
     if "part-time" in t or "part time" in t:
         return "PART_TIME"
@@ -955,11 +1090,157 @@ FEED_VALIDITY_DAYS = 90
 
 
 # ─────────────────────────────────────────────
+# Pay
+#
+# Read from the FULL posting, before truncate(): pay is usually near the
+# bottom and was being cut off. Structured ATS fields win over text.
+# USD only. Anything uncertain is left blank rather than guessed.
+# ─────────────────────────────────────────────
+
+_AMT = r"\$\s?(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?\s?([kK]\b)?"
+PAY_RANGE_RE = re.compile(
+    _AMT + r"(?:\s?(?:USD))?(?:\s?(?:/|per )\s?(?:year|yr|hour|hr))?\s?(?:-|–|—|to|and)\s?"
+    r"\$?\s?(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?\s?([kK]\b)?"
+)
+PAY_SINGLE_RE = re.compile(_AMT)
+PAY_CONTEXT_RE = re.compile(r"salary|compensation|\bpay\b|\bwage|hourly rate|pay rate|stipend", re.I)
+PAY_HOURLY_RE = re.compile(r"^\W{0,3}(?:USD\s)?(?:(?:/|per |an )\s?(?:hour|hr\b)|hourly)", re.I)
+PAY_ANNUAL_RE = re.compile(r"^\W{0,3}(?:USD\s)?(?:(?:/|per |a )\s?(?:year|yr\b)|annually|annual)", re.I)
+
+
+def _amount(whole, cents, k):
+    value = float(whole.replace(",", "") + ("." + cents if cents else ""))
+    return value * 1000 if k else value
+
+
+# Figures that are not base pay in US dollars.
+PAY_SCALE_RE = re.compile(r"^\s?(?:million|billion|mm\b|m\b|bn\b|b\b)", re.I)
+PAY_NOT_BASE_BEFORE_RE = re.compile(r"(?:bonus|401\(?k\)?|match|reimburs|tuition|allowance|relocation)[^.;$]{0,30}$", re.I)
+PAY_NOT_BASE_AFTER_RE = re.compile(r"^(?:\s?(?:(?:signing|sign-on|referral|retention|wellness|phone|cell|home|office|internet|transit|learning|development|education|annual|monthly)[\s-]){0,2}(?:bonus|reimburs|stipend|allowance|relocation)|\W{0,3}CAD\b)|^\W{0,3}(?:(?:per|a|each) (?:month|week|day)|monthly|weekly)", re.I)
+PAY_HOURLY_BEFORE_RE = re.compile(r"hourly|per hour|pay rate", re.I)
+
+
+def _not_base_pay(before: str, after: str) -> bool:
+    return bool(PAY_SCALE_RE.search(after) or PAY_NOT_BASE_BEFORE_RE.search(before)
+                or PAY_NOT_BASE_AFTER_RE.search(after))
+
+
+def _valid_pay(low, high, period):
+    floor, ceiling = (7, 300) if period == "hour" else (20000, 1000000)
+    return floor <= low <= high <= ceiling and high <= low * 4
+
+
+def extract_pay(text: str):
+    """Returns (min, max, "year"|"hour") or None."""
+    text = html.unescape(html.unescape(text or ""))
+    text = re.sub(r"<[^>]+>", " ", text)
+    text = re.sub(r"\s+", " ", html.unescape(text))
+
+    if re.search(r"\bCAD\b|\bC\$", text):
+        return None  # Canadian dollars
+
+    found = []
+    for m in PAY_RANGE_RE.finditer(text):
+        before = text[max(0, m.start() - 150):m.start()]
+        after = text[m.end():m.end() + 40]
+        if _not_base_pay(before, after):
+            continue
+        stated = PAY_HOURLY_RE.search(after) or PAY_ANNUAL_RE.search(after)
+        context = PAY_CONTEXT_RE.search(before)
+        if not context and re.search(r"grant|budget|gift|donor|revenue|raise", before[-80:], re.I):
+            continue
+        if not (stated or context):
+            continue  # e.g. donor gift sizes or program budgets
+        k_low, k_high = m.group(3), m.group(6)
+        low = _amount(m.group(1), m.group(2), k_low)
+        high = _amount(m.group(4), m.group(5), k_high)
+        if k_high and not k_low and low < 1000:
+            low *= 1000  # "$85-95k"
+        hourly = PAY_HOURLY_RE.search(after) or (high <= 300 and PAY_HOURLY_BEFORE_RE.search(before[-60:]))
+        period = "hour" if hourly else "year"
+        if _valid_pay(low, high, period):
+            found.append((low, high, period))
+
+    if not found:
+        for m in PAY_SINGLE_RE.finditer(text):
+            before = text[max(0, m.start() - 60):m.start()]
+            after = text[m.end():m.end() + 40]
+            if _not_base_pay(before, after):
+                continue
+            if not (PAY_CONTEXT_RE.search(before) or PAY_HOURLY_RE.search(after)):
+                continue
+            value = _amount(m.group(1), m.group(2), m.group(3))
+            hourly = PAY_HOURLY_RE.search(after) or (value <= 300 and PAY_HOURLY_BEFORE_RE.search(before))
+            period = "hour" if hourly else "year"
+            if _valid_pay(value, value, period):
+                found.append((value, value, period))
+                break
+
+    if not found:
+        return None
+    # Several location bands: show the full span for the first period listed.
+    period = found[0][2]
+    same = [f for f in found if f[2] == period]
+    return min(f[0] for f in same), max(f[1] for f in same), period
+
+
+def lever_pay(job: dict):
+    r = job.get("salaryRange") or {}
+    try:
+        if r.get("currency", "USD") != "USD":
+            return None
+        period = "hour" if "hour" in str(r.get("interval", "")).lower() else "year"
+        low, high = float(r["min"]), float(r["max"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    return (low, high, period) if _valid_pay(low, high, period) else None
+
+
+def ashby_pay(job: dict):
+    comp = job.get("compensation") or {}
+    for c in comp.get("summaryComponents") or []:
+        if c.get("compensationType") != "Salary" or c.get("currencyCode") != "USD":
+            continue
+        period = "hour" if "HOUR" in str(c.get("interval", "")).upper() else "year"
+        try:
+            low, high = float(c["minValue"]), float(c["maxValue"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if _valid_pay(low, high, period):
+            return low, high, period
+    return None
+
+
+def pay_fields(pay) -> dict:
+    if not pay:
+        return {"salary": "", "salary_min": "", "salary_max": "",
+                "salary_currency": "", "salary_schedule": ""}
+    low, high, period = pay
+
+    def fmt(v):
+        return f"${v:,.2f}" if v % 1 else f"${v:,.0f}"
+
+    shown = fmt(low) if low == high else f"{fmt(low)} - {fmt(high)}"
+    return {
+        "salary":          f"{shown} per {period}",
+        "salary_min":      f"{low:g}" if low < 1000 else f"{low:.0f}",
+        "salary_max":      f"{high:g}" if high < 1000 else f"{high:.0f}",
+        "salary_currency": "USD",
+        "salary_schedule": "hourly" if period == "hour" else "yearly",
+    }
+
+
+# ─────────────────────────────────────────────
 # Core ingestion
 # ─────────────────────────────────────────────
 
 def add_job(source, raw_id, title, company, apply_url,
-            description="", location="", posted=None):
+            description="", location="", posted=None,
+            pay=None, pay_text="", body=None):
+
+    # Some boards put the job title in the location field.
+    if location and location.strip().lower() == title.strip().lower():
+        location = ""
 
     if is_blocked(title):
         log.info("Skipping (blocklist): %s @ %s", title, company)
@@ -971,7 +1252,10 @@ def add_job(source, raw_id, title, company, apply_url,
         return
     seen.add(job_id)
 
-    description = truncate(clean(description))
+    # Must run before truncate() -- see the Pay section.
+    pay = pay or extract_pay(f"{description} {pay_text}")
+    shown = format_description(body or description)
+    description = truncate(clean(description))  # used only for sorting into categories
     category = guess_category(title, description)
     location_type = classify_location_type(location, description)
     employment_type = guess_employment_type(title)
@@ -1010,7 +1294,7 @@ def add_job(source, raw_id, title, company, apply_url,
         "company":         company.strip(),
         "slug":            slug,
         "canonical_url":   canonical_url,
-        "description":     description,
+        "description":     shown,
         "apply_url":       apply_url,
         "category":        category,
         "location_type":   location_type,
@@ -1039,6 +1323,7 @@ def add_job(source, raw_id, title, company, apply_url,
         # or manual override). Three field-name aliases are included since
         # it's not yet confirmed which one Job Boardly's importer maps to;
         # once confirmed in the field-mapping screen, delete the other two.
+        **pay_fields(pay),
         "logo":            logo_url,
         "image":           logo_url,
         "company_logo":    logo_url,
@@ -1156,7 +1441,12 @@ def fetch_lever():
                     continue
 
                 if title and job_id:
-                    add_job("lever", job_id, title, display_name, apply_url, desc, location, posted)
+                    extra = " ".join(
+                        [j.get("salaryDescription", "") or "", j.get("additional", "") or ""]
+                        + [x.get("content", "") or "" for x in j.get("lists", [])]
+                    )
+                    add_job("lever", job_id, title, display_name, apply_url, desc, location, posted,
+                            pay=lever_pay(j), pay_text=extra, body=lever_body(j))
                     found += 1
 
             log.info("Lever %s: %d jobs", company, found)
@@ -1185,7 +1475,7 @@ def fetch_ashby():
 
     for board in ASHBY_BOARDS:
         try:
-            url = f"https://api.ashbyhq.com/posting-api/job-board/{board}"
+            url = f"https://api.ashbyhq.com/posting-api/job-board/{board}?includeCompensation=true"
             log.info("Fetching %s", url)
 
             raw = fetch_url(url, extra_headers={"Accept": "application/json"})
@@ -1216,7 +1506,7 @@ def fetch_ashby():
                     continue
 
                 if title and job_id:
-                    add_job("ashby", job_id, title, display_name, apply_url, desc, location, posted)
+                    add_job("ashby", job_id, title, display_name, apply_url, desc, location, posted, pay=ashby_pay(j))
                     found += 1
 
             log.info("Ashby %s: %d jobs", board, found)
@@ -1765,6 +2055,12 @@ def build_pulse(history: dict) -> dict:
     today_snap = history.get(today, build_snapshot())
     week_ago_key = str(date.today() - timedelta(days=7))
     week_ago_snap = history.get(week_ago_key)
+    if not week_ago_snap:
+        # A late run can skip a date; use the closest earlier one (up to 10 days back).
+        for back in (8, 9, 10):
+            week_ago_snap = history.get(str(date.today() - timedelta(days=back)))
+            if week_ago_snap:
+                break
 
     pulse = {
         "date": today,
