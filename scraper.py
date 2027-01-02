@@ -2035,6 +2035,20 @@ fetch_hrmdirect()
 # Build XML feed
 # ─────────────────────────────────────────────
 
+# Job Boardly lists jobs by when it first imported them, not by date_posted, so
+# an old job that is new to the feed (new employer, or one that dropped out and
+# came back) lands above fresher ones. Only let new arrivals in if recent.
+# Jobs already in the last feed are kept.
+MAX_NEW_JOB_AGE_DAYS = 7
+try:
+    previous = {j.findtext("apply_url") for j in ET.parse("feed.xml").getroot()}
+except (FileNotFoundError, ET.ParseError):
+    previous = set()
+if previous:
+    oldest = str(date.today() - timedelta(days=MAX_NEW_JOB_AGE_DAYS))
+    jobs[:] = [j for j in jobs
+               if j["apply_url"] in previous or j["date_posted"] >= oldest]
+
 log.info("Total jobs after filtering: %d", len(jobs))
 
 root = ET.Element("jobs")
