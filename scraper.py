@@ -2050,7 +2050,7 @@ if previous:
                if j["apply_url"] in previous or j["date_posted"] >= oldest]
 
 # Age cap: nothing posted more than this many days ago goes on the board.
-MAX_JOB_AGE_DAYS = 45
+MAX_JOB_AGE_DAYS = 60
 cap = str(date.today() - timedelta(days=MAX_JOB_AGE_DAYS))
 jobs[:] = [j for j in jobs if j["date_posted"] >= cap]
 
