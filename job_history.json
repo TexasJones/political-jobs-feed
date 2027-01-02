@@ -1,18 +1,18 @@
 {
   "2027-01-02": {
-    "total": 369,
+    "total": 336,
     "by_category": {
-      "Government & Policy": 96,
+      "Government & Policy": 94,
       "Public Affairs & Lobbying": 74,
-      "Political Campaigns": 62,
-      "Nonprofit Advocacy": 12,
-      "Communications & PR": 52,
+      "Political Campaigns": 41,
+      "Nonprofit Advocacy": 11,
+      "Communications & PR": 43,
       "Political Media": 73
     },
     "by_location_type": {
       "Hybrid": 28,
-      "Remote": 84,
-      "Onsite": 257
+      "Remote": 79,
+      "Onsite": 229
     },
     "companies": [
       "ACLU",
@@ -30,17 +30,12 @@
       "Global Strategy Group",
       "Human Rights Watch",
       "Industrious Labs",
-      "InkHouse",
-      "M Booth",
-      "Middle Seat",
-      "MissionWired",
       "Morning Consult",
       "Movement Labs",
       "Nationaljournal",
       "Orchestra",
       "Planned Parenthood",
       "Politico",
-      "Purple Strategies",
       "Reproductive Freedom for All",
       "Semafor",
       "Sierra Club",
