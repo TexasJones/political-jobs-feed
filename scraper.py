@@ -421,7 +421,7 @@ POLICY_TITLE_ONLY_BOARDS = {"anthropic", "openai"}
 POLICY_TITLE_TERMS = (
     "government affairs", "government relations", "public policy", "public affairs",
     "political", "legislative", "federal policy", "state policy", "us policy",
-    "policy communications", "policy advocacy",
+    "policy communications", "policy advocacy", "congressional",
 )
 
 
@@ -437,12 +437,10 @@ def has_policy_signal(title: str, desc: str = "") -> bool:
 # Find a company's board slug from its public careers URL:
 #   https://ats.rippling.com/{slug}/jobs
 RIPPLING_BOARDS = [
-    "ndi_careers",                   # National Democratic Institute
     "indivisible-project-careers",   # Indivisible — confirmed working
 ]
 
 RIPPLING_NAMES = {
-    "ndi_careers": "National Democratic Institute",
     "indivisible-project-careers": "Indivisible",
 }
 
@@ -2063,6 +2061,11 @@ fetch_hrmdirect()
 # Build XML feed
 # ─────────────────────────────────────────────
 
+# TEMP
+for j in jobs:
+    if j["company"] in ("Anthropic", "OpenAI", "Democratic Governors Association"):
+        log.info("DEBUG %s | %s | %s | %s", j["company"], j["date_posted"], j["title"], j["office_location"])
+# ENDTEMP
 # Job Boardly lists jobs by when it first imported them, not by date_posted, so
 # an old job that is new to the feed (new employer, or one that dropped out and
 # came back) lands above fresher ones. Only let new arrivals in if recent.
