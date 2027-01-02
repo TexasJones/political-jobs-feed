@@ -1,18 +1,18 @@
 {
   "2027-01-02": {
-    "total": 336,
+    "total": 151,
     "by_category": {
-      "Government & Policy": 94,
-      "Public Affairs & Lobbying": 74,
-      "Political Campaigns": 41,
-      "Nonprofit Advocacy": 11,
-      "Communications & PR": 43,
-      "Political Media": 73
+      "Government & Policy": 43,
+      "Public Affairs & Lobbying": 36,
+      "Nonprofit Advocacy": 4,
+      "Political Campaigns": 22,
+      "Communications & PR": 10,
+      "Political Media": 36
     },
     "by_location_type": {
-      "Hybrid": 28,
-      "Remote": 79,
-      "Onsite": 229
+      "Hybrid": 13,
+      "Remote": 47,
+      "Onsite": 91
     },
     "companies": [
       "ACLU",
@@ -21,12 +21,9 @@
       "BlueLabs",
       "Bully Pulpit International",
       "Burson",
-      "Civis Analytics",
       "Civitas Public Affairs",
-      "Code for America",
       "Common Cause",
       "Democracy Forward",
-      "EMILY's List",
       "Global Strategy Group",
       "Human Rights Watch",
       "Industrious Labs",
@@ -34,7 +31,6 @@
       "Movement Labs",
       "Nationaljournal",
       "Orchestra",
-      "Planned Parenthood",
       "Politico",
       "Reproductive Freedom for All",
       "Semafor",
@@ -42,7 +38,6 @@
       "Southern Poverty Law Center",
       "Stand Together",
       "State Affairs",
-      "The Free Press",
       "Vox Media"
     ]
   }
