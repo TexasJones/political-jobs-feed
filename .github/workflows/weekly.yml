@@ -1,9 +1,10 @@
 name: Daily Jobs Feed
 on:
   schedule:
-    # Polly Brief sends about 13:30 UTC. GitHub has started this job up to
-    # eight hours late, so run it the evening before.
-    - cron: "17 23 * * *"
+    # Job Boardly imports around 01:00 UTC (7 PM Central) and Polly Brief sends
+    # about 13:30 UTC. GitHub can start this job hours late, so run it early
+    # afternoon Central.
+    - cron: "17 19 * * *"
   workflow_dispatch:
 jobs:
   build:
