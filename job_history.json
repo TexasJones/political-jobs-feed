@@ -1,18 +1,18 @@
 {
   "2027-01-02": {
-    "total": 151,
+    "total": 191,
     "by_category": {
-      "Government & Policy": 43,
-      "Public Affairs & Lobbying": 36,
-      "Nonprofit Advocacy": 4,
-      "Political Campaigns": 22,
-      "Communications & PR": 10,
-      "Political Media": 36
+      "Government & Policy": 49,
+      "Public Affairs & Lobbying": 46,
+      "Nonprofit Advocacy": 5,
+      "Political Campaigns": 24,
+      "Communications & PR": 23,
+      "Political Media": 44
     },
     "by_location_type": {
-      "Hybrid": 13,
-      "Remote": 47,
-      "Onsite": 91
+      "Hybrid": 14,
+      "Remote": 49,
+      "Onsite": 128
     },
     "companies": [
       "ACLU",
@@ -31,6 +31,7 @@
       "Movement Labs",
       "Nationaljournal",
       "Orchestra",
+      "Planned Parenthood",
       "Politico",
       "Reproductive Freedom for All",
       "Semafor",
