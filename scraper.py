@@ -1090,153 +1090,12 @@ FEED_VALIDITY_DAYS = 90
 
 
 # ─────────────────────────────────────────────
-# Pay
-#
-# Read from the FULL posting, before truncate(): pay is usually near the
-# bottom and was being cut off. Structured ATS fields win over text.
-# USD only. Anything uncertain is left blank rather than guessed.
-# ─────────────────────────────────────────────
-
-_AMT = r"\$\s?(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?\s?([kK]\b)?"
-PAY_RANGE_RE = re.compile(
-    _AMT + r"(?:\s?(?:USD))?(?:\s?(?:/|per )\s?(?:year|yr|hour|hr))?\s?(?:-|–|—|to|and)\s?"
-    r"\$?\s?(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?\s?([kK]\b)?"
-)
-PAY_SINGLE_RE = re.compile(_AMT)
-PAY_CONTEXT_RE = re.compile(r"salary|compensation|\bpay\b|\bwage|hourly rate|pay rate|stipend", re.I)
-PAY_HOURLY_RE = re.compile(r"^\W{0,3}(?:USD\s)?(?:(?:/|per |an )\s?(?:hour|hr\b)|hourly)", re.I)
-PAY_ANNUAL_RE = re.compile(r"^\W{0,3}(?:USD\s)?(?:(?:/|per |a )\s?(?:year|yr\b)|annually|annual)", re.I)
-
-
-def _amount(whole, cents, k):
-    value = float(whole.replace(",", "") + ("." + cents if cents else ""))
-    return value * 1000 if k else value
-
-
-# Figures that are not base pay in US dollars.
-PAY_SCALE_RE = re.compile(r"^\s?(?:million|billion|mm\b|m\b|bn\b|b\b)", re.I)
-PAY_NOT_BASE_BEFORE_RE = re.compile(r"(?:bonus|401\(?k\)?|match|reimburs|tuition|allowance|relocation)[^.;$]{0,30}$", re.I)
-PAY_NOT_BASE_AFTER_RE = re.compile(r"^(?:\s?(?:(?:signing|sign-on|referral|retention|wellness|phone|cell|home|office|internet|transit|learning|development|education|annual|monthly)[\s-]){0,2}(?:bonus|reimburs|stipend|allowance|relocation)|\W{0,3}CAD\b)|^\W{0,3}(?:(?:per|a|each) (?:month|week|day)|monthly|weekly)", re.I)
-PAY_HOURLY_BEFORE_RE = re.compile(r"hourly|per hour|pay rate", re.I)
-
-
-def _not_base_pay(before: str, after: str) -> bool:
-    return bool(PAY_SCALE_RE.search(after) or PAY_NOT_BASE_BEFORE_RE.search(before)
-                or PAY_NOT_BASE_AFTER_RE.search(after))
-
-
-def _valid_pay(low, high, period):
-    floor, ceiling = (7, 300) if period == "hour" else (20000, 1000000)
-    return floor <= low <= high <= ceiling and high <= low * 4
-
-
-def extract_pay(text: str):
-    """Returns (min, max, "year"|"hour") or None."""
-    text = html.unescape(html.unescape(text or ""))
-    text = re.sub(r"<[^>]+>", " ", text)
-    text = re.sub(r"\s+", " ", html.unescape(text))
-
-    if re.search(r"\bCAD\b|\bC\$", text):
-        return None  # Canadian dollars
-
-    found = []
-    for m in PAY_RANGE_RE.finditer(text):
-        before = text[max(0, m.start() - 150):m.start()]
-        after = text[m.end():m.end() + 40]
-        if _not_base_pay(before, after):
-            continue
-        stated = PAY_HOURLY_RE.search(after) or PAY_ANNUAL_RE.search(after)
-        context = PAY_CONTEXT_RE.search(before)
-        if not context and re.search(r"grant|budget|gift|donor|revenue|raise", before[-80:], re.I):
-            continue
-        if not (stated or context):
-            continue  # e.g. donor gift sizes or program budgets
-        k_low, k_high = m.group(3), m.group(6)
-        low = _amount(m.group(1), m.group(2), k_low)
-        high = _amount(m.group(4), m.group(5), k_high)
-        if k_high and not k_low and low < 1000:
-            low *= 1000  # "$85-95k"
-        hourly = PAY_HOURLY_RE.search(after) or (high <= 300 and PAY_HOURLY_BEFORE_RE.search(before[-60:]))
-        period = "hour" if hourly else "year"
-        if _valid_pay(low, high, period):
-            found.append((low, high, period))
-
-    if not found:
-        for m in PAY_SINGLE_RE.finditer(text):
-            before = text[max(0, m.start() - 60):m.start()]
-            after = text[m.end():m.end() + 40]
-            if _not_base_pay(before, after):
-                continue
-            if not (PAY_CONTEXT_RE.search(before) or PAY_HOURLY_RE.search(after)):
-                continue
-            value = _amount(m.group(1), m.group(2), m.group(3))
-            hourly = PAY_HOURLY_RE.search(after) or (value <= 300 and PAY_HOURLY_BEFORE_RE.search(before))
-            period = "hour" if hourly else "year"
-            if _valid_pay(value, value, period):
-                found.append((value, value, period))
-                break
-
-    if not found:
-        return None
-    # Several location bands: show the full span for the first period listed.
-    period = found[0][2]
-    same = [f for f in found if f[2] == period]
-    return min(f[0] for f in same), max(f[1] for f in same), period
-
-
-def lever_pay(job: dict):
-    r = job.get("salaryRange") or {}
-    try:
-        if r.get("currency", "USD") != "USD":
-            return None
-        period = "hour" if "hour" in str(r.get("interval", "")).lower() else "year"
-        low, high = float(r["min"]), float(r["max"])
-    except (KeyError, TypeError, ValueError):
-        return None
-    return (low, high, period) if _valid_pay(low, high, period) else None
-
-
-def ashby_pay(job: dict):
-    comp = job.get("compensation") or {}
-    for c in comp.get("summaryComponents") or []:
-        if c.get("compensationType") != "Salary" or c.get("currencyCode") != "USD":
-            continue
-        period = "hour" if "HOUR" in str(c.get("interval", "")).upper() else "year"
-        try:
-            low, high = float(c["minValue"]), float(c["maxValue"])
-        except (KeyError, TypeError, ValueError):
-            continue
-        if _valid_pay(low, high, period):
-            return low, high, period
-    return None
-
-
-def pay_fields(pay) -> dict:
-    if not pay:
-        return {"salary": "", "salary_min": "", "salary_max": "",
-                "salary_currency": "", "salary_schedule": ""}
-    low, high, period = pay
-
-    def fmt(v):
-        return f"${v:,.2f}" if v % 1 else f"${v:,.0f}"
-
-    shown = fmt(low) if low == high else f"{fmt(low)} - {fmt(high)}"
-    return {
-        "salary":          f"{shown} per {period}",
-        "salary_min":      f"{low:g}" if low < 1000 else f"{low:.0f}",
-        "salary_max":      f"{high:g}" if high < 1000 else f"{high:.0f}",
-        "salary_currency": "USD",
-        "salary_schedule": "hourly" if period == "hour" else "yearly",
-    }
-
-
-# ─────────────────────────────────────────────
 # Core ingestion
 # ─────────────────────────────────────────────
 
 def add_job(source, raw_id, title, company, apply_url,
             description="", location="", posted=None,
-            pay=None, pay_text="", body=None):
+            body=None):
 
     # Some boards put the job title in the location field.
     if location and location.strip().lower() == title.strip().lower():
@@ -1252,8 +1111,6 @@ def add_job(source, raw_id, title, company, apply_url,
         return
     seen.add(job_id)
 
-    # Must run before truncate() -- see the Pay section.
-    pay = pay or extract_pay(f"{description} {pay_text}")
     shown = format_description(body or description)
     description = truncate(clean(description))  # used only for sorting into categories
     category = guess_category(title, description)
@@ -1323,7 +1180,6 @@ def add_job(source, raw_id, title, company, apply_url,
         # or manual override). Three field-name aliases are included since
         # it's not yet confirmed which one Job Boardly's importer maps to;
         # once confirmed in the field-mapping screen, delete the other two.
-        **pay_fields(pay),
         "logo":            logo_url,
         "image":           logo_url,
         "company_logo":    logo_url,
@@ -1441,12 +1297,8 @@ def fetch_lever():
                     continue
 
                 if title and job_id:
-                    extra = " ".join(
-                        [j.get("salaryDescription", "") or "", j.get("additional", "") or ""]
-                        + [x.get("content", "") or "" for x in j.get("lists", [])]
-                    )
                     add_job("lever", job_id, title, display_name, apply_url, desc, location, posted,
-                            pay=lever_pay(j), pay_text=extra, body=lever_body(j))
+                            body=lever_body(j))
                     found += 1
 
             log.info("Lever %s: %d jobs", company, found)
@@ -1475,7 +1327,7 @@ def fetch_ashby():
 
     for board in ASHBY_BOARDS:
         try:
-            url = f"https://api.ashbyhq.com/posting-api/job-board/{board}?includeCompensation=true"
+            url = f"https://api.ashbyhq.com/posting-api/job-board/{board}"
             log.info("Fetching %s", url)
 
             raw = fetch_url(url, extra_headers={"Accept": "application/json"})
@@ -1506,7 +1358,7 @@ def fetch_ashby():
                     continue
 
                 if title and job_id:
-                    add_job("ashby", job_id, title, display_name, apply_url, desc, location, posted, pay=ashby_pay(j))
+                    add_job("ashby", job_id, title, display_name, apply_url, desc, location, posted)
                     found += 1
 
             log.info("Ashby %s: %d jobs", board, found)
