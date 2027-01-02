@@ -1161,6 +1161,10 @@ def add_job(source, raw_id, title, company, apply_url,
         log.info("Skipping (blocklist): %s @ %s", title, company)
         return
 
+    if "resume bank" in title.lower():
+        log.info("Skipping (resume pool): %s @ %s", title, company)
+        return
+
     plain = html.unescape(re.sub(r"<[^>]+>", " ", html.unescape(f"{description} {body or ''}")))
     plain = " ".join(plain.split())
     if PLACEHOLDER_DESCRIPTION.search(plain.lower()):
@@ -2061,11 +2065,6 @@ fetch_hrmdirect()
 # Build XML feed
 # ─────────────────────────────────────────────
 
-# TEMP
-for j in jobs:
-    if j["company"] in ("Anthropic", "OpenAI", "Democratic Governors Association"):
-        log.info("DEBUG %s | %s | %s | %s", j["company"], j["date_posted"], j["title"], j["office_location"])
-# ENDTEMP
 # Job Boardly lists jobs by when it first imported them, not by date_posted, so
 # an old job that is new to the feed (new employer, or one that dropped out and
 # came back) lands above fresher ones. Only let new arrivals in if recent.
