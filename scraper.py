@@ -72,6 +72,10 @@ GREENHOUSE_BOARDS = [
     "glenechogroup",            # Glen Echo Group — Orchestra company; confirmed separate board,
                                  # same situation as BerlinRosen/Civitas. Same ordering requirement
                                  # as civitaspublicaffairs above -- must stay before "orchestra".
+    "inkhousehq",                # InkHouse — PR agency (Waltham MA HQ, offices in SF/NYC/Seattle/
+                                  # San Diego); confirmed live, 4 openings as of 2026-10-08. Not
+                                  # DC-specific but added per explicit request.
+                                 # Must stay before "orchestra", which re-lists InkHouse jobs.
     "orchestra",                # Orchestra (BerlinRosen, Civitas Public Affairs, Glen Echo Group)
     "voxglobal",                # VOX Global — bipartisan public affairs, Omnicom
     "ketchumuscareers",         # Ketchum US — corporate reputation, earned media, public affairs
@@ -109,9 +113,6 @@ GREENHOUSE_BOARDS = [
                                   # CA and others). Confirmed live; fills a real gap national
                                   # outlets don't cover -- state and local political reporting.
     # Civic tech
-    "inkhousehq",                # InkHouse — PR agency (Waltham MA HQ, offices in SF/NYC/Seattle/
-                                  # San Diego); confirmed live, 4 openings as of 2026-10-08. Not
-                                  # DC-specific but added per explicit request.
     "purplestrategies",          # Purple Strategies — bipartisan comms firm; confirmed live,
                                   # 4 openings as of 2026-10-08. NOTE: the boards-api.greenhouse.io
                                   # JSON endpoint returned only 2 jobs when spot-checked, while the
@@ -254,7 +255,7 @@ LEVER_REQUIRE_TITLE_KEYWORDS = {
 # false-collapsing two unrelated firms that happen to post similarly
 # titled roles in the same city.
 GREENHOUSE_NETWORK_GROUPS = {
-    "orchestra_network": {"orchestra", "berlinrosen", "civitaspublicaffairs", "glenechogroup"},
+    "orchestra_network": {"orchestra", "berlinrosen", "civitaspublicaffairs", "glenechogroup", "inkhousehq"},
 }
 
 # Some Greenhouse boards cover multiple offices/countries, but we only want
@@ -326,10 +327,39 @@ NON_US_OFFICE_SIGNALS = [
     "tokyo", "india", "mumbai", "bengaluru", "bangalore",
     "australia", "uae", "dubai", "abu dhabi",
     "south africa", "johannesburg",
+    "south korea", "seoul", "indonesia", "jakarta", "thailand", "bangkok",
+    "malaysia", "kuala lumpur", "saudi arabia", "riyadh", "egypt", "cairo",
+    "peru", "perú", "chile", "kenya", "nairobi", "london", "uk", "brussels",
+    "toronto", "new zealand", "middle east", "gulf-based",
 ]
 
 
+# A location that names any US option is kept, even if it also lists offices abroad.
+US_LOCATION_NAMES = re.compile(
+    r"united states|\bu\.s\.|\busa?\b|washington|\bd\.c\.|new york|\bnyc\b|lower 48|"
+    r"\b(alabama|alaska|arizona|arkansas|california|colorado|connecticut|delaware|florida|georgia|hawaii|"
+    r"idaho|illinois|indiana|iowa|kansas|kentucky|louisiana|maine|maryland|massachusetts|michigan|"
+    r"minnesota|mississippi|missouri|montana|nebraska|nevada|new hampshire|new jersey|new mexico|"
+    r"north carolina|north dakota|ohio|oklahoma|oregon|pennsylvania|rhode island|south carolina|"
+    r"south dakota|tennessee|texas|utah|vermont|virginia|wisconsin|wyoming)\b",
+    re.I,
+)
+# Case-sensitive on purpose ("in" and "or" are ordinary words).
+US_STATE_CODES = re.compile(
+    r"(?:,|\bUS)\s*(?:A[LKZR]|C[OT]|D[CE]|FL|GA|HI|I[DLA]|K[SY]|LA|M[EDAINSOT]|N[EVHJMYCD]|"
+    r"O[HKR]|PA|RI|S[CD]|T[NX]|UT|V[TA]|W[AVIY])\b|\b(?:[A-Z]\.[A-Z]\.)|\bDC\b"
+    # "CA" is also Canada's country code, so skip it after a province.
+    r"|(?<!, ON)(?<!, BC)(?<!, QC)(?<!, AB),\s*CA\b"
+)
+
+
+def is_us_location(location: str) -> bool:
+    return bool(US_LOCATION_NAMES.search(location) or US_STATE_CODES.search(location))
+
+
 def is_us_posting(location: str, title: str) -> bool:
+    if is_us_location(location):
+        return True
     text = f"{location} {title}".lower()
     # Word-boundary regex, not plain substring matching (same pattern as
     # guess_location_limit() below). Plain substring matching is a false-
@@ -668,7 +698,13 @@ TITLE_BLOCKLIST_WHOLE_WORD = [
 
 
 # "Openings" that are not real jobs.
-PLACEHOLDER_TITLE = re.compile(r"don[\u2019']?t see (your|a|the)|interested in working at|resume pool|general (interest )?application|future openings")
+PLACEHOLDER_TITLE = re.compile(r"don[\u2019']?t see (your|a|the)|interested in working at|resume pool|general (interest )?application|future openings|(contractor|freelancer?)\b.*\bopportunities")
+
+# Resume pools that only say so in the description. Keep these phrases narrow:
+# real jobs often mention talent pools or keeping resumes on file.
+PLACEHOLDER_DESCRIPTION = re.compile(
+    r"\bin our resume pools\b|\bthis resume pool\b|\bresume drop isn.t tied to a specific opening"
+)
 
 
 def is_blocked(title: str) -> bool:
@@ -1105,6 +1141,23 @@ def add_job(source, raw_id, title, company, apply_url,
         log.info("Skipping (blocklist): %s @ %s", title, company)
         return
 
+    plain = html.unescape(re.sub(r"<[^>]+>", " ", html.unescape(f"{description} {body or ''}")))
+    plain = " ".join(plain.split())
+    if PLACEHOLDER_DESCRIPTION.search(plain.lower()):
+        log.info("Skipping (resume pool): %s @ %s", title, company)
+        return
+
+    # Non-US check for every source. Title is not checked here, so a US or
+    # remote policy job about another country is not dropped. Some boards leave
+    # location empty and state it only in the description.
+    where = location
+    if not where:
+        stated = re.search(r"\bLocation:\s*(.{0,60})", plain)
+        where = stated.group(1) if stated else ""
+    if not is_us_posting(where, ""):
+        log.info("Skipping (non-US): %s @ %s [%s]", title, company, where)
+        return
+
     job_id = f"{source}-{company}-{raw_id}"
 
     if job_id in seen:
@@ -1228,7 +1281,7 @@ def fetch_greenhouse():
                 apply_url = j.get("absolute_url", f"https://job-boards.greenhouse.io/{board}/jobs/{job_id}")
                 desc = j.get("content", "") or ""
                 # Best available proxy for posted date — see module note above.
-                posted = j.get("updated_at", "")
+                posted = j.get("first_published") or j.get("updated_at", "")
 
                 if board in GREENHOUSE_US_ONLY_BOARDS and not is_us_posting(location, title):
                     log.info("Skipping (non-US office): %s @ %s [%s]", title, display_name, location)
