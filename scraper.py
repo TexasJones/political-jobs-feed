@@ -421,12 +421,13 @@ POLICY_TITLE_ONLY_BOARDS = {"anthropic", "openai"}
 POLICY_TITLE_TERMS = (
     "government affairs", "government relations", "public policy", "public affairs",
     "political", "legislative", "federal policy", "state policy", "us policy",
-    "policy communications", "policy advocacy", "congressional",
+    "policy communications", "policy advocacy", "congressional", "federal affairs",
 )
 
 
 def is_policy_title(title: str) -> bool:
-    return any(term in title.lower() for term in POLICY_TITLE_TERMS)
+    # Whole words only, so "Geopolitical" does not match "political".
+    return any(re.search(rf"\b{re.escape(term)}\b", title.lower()) for term in POLICY_TITLE_TERMS)
 
 
 def has_policy_signal(title: str, desc: str = "") -> bool:
@@ -1307,7 +1308,7 @@ def fetch_greenhouse():
                 # Best available proxy for posted date — see module note above.
                 posted = j.get("first_published") or j.get("updated_at", "")
 
-                if board in POLICY_TITLE_ONLY_BOARDS and not is_policy_title(title):
+                if board in POLICY_TITLE_ONLY_BOARDS and not (is_policy_title(title) and is_us_location(location)):
                     continue
 
                 if board in GREENHOUSE_US_ONLY_BOARDS and not is_us_posting(location, title):
@@ -1418,6 +1419,9 @@ def fetch_ashby():
             found = 0
 
             for j in job_list:
+                if j.get("isListed") is False:
+                    continue
+
                 job_id = str(j.get("id", ""))
                 title = j.get("title", "")
 
@@ -1433,7 +1437,7 @@ def fetch_ashby():
                 )
                 posted = j.get("publishedAt", "")
 
-                if board in POLICY_TITLE_ONLY_BOARDS and not is_policy_title(title):
+                if board in POLICY_TITLE_ONLY_BOARDS and not (is_policy_title(title) and is_us_location(location)):
                     continue
 
                 if board in ASHBY_REQUIRE_POLICY_KEYWORD_BOARDS and not has_policy_signal(title, desc):
