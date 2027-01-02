@@ -1,0 +1,56 @@
+{
+  "2027-01-02": {
+    "total": 419,
+    "by_category": {
+      "Government & Policy": 99,
+      "Public Affairs & Lobbying": 78,
+      "Political Campaigns": 68,
+      "Nonprofit Advocacy": 12,
+      "Communications & PR": 86,
+      "Political Media": 76
+    },
+    "by_location_type": {
+      "Hybrid": 31,
+      "Remote": 91,
+      "Onsite": 297
+    },
+    "companies": [
+      "ACLU",
+      "Axios",
+      "BerlinRosen",
+      "BlueLabs",
+      "Bully Pulpit International",
+      "Burson",
+      "Civis Analytics",
+      "Civitas Public Affairs",
+      "Code for America",
+      "Common Cause",
+      "Democracy Forward",
+      "EMILY's List",
+      "Global Strategy Group",
+      "Golin",
+      "Human Rights Watch",
+      "Industrious Labs",
+      "InkHouse",
+      "M Booth",
+      "Middle Seat",
+      "MissionWired",
+      "Morning Consult",
+      "Movement Labs",
+      "Nationaljournal",
+      "Orchestra",
+      "Planned Parenthood",
+      "Politico",
+      "Purple Strategies",
+      "Reproductive Freedom for All",
+      "Semafor",
+      "Sierra Club",
+      "Southern Poverty Law Center",
+      "Stand Together",
+      "State Affairs",
+      "The Free Press",
+      "Vox Media",
+      "Weber Shandwick"
+    ]
+  }
+}
