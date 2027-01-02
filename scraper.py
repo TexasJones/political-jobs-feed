@@ -2049,6 +2049,11 @@ if previous:
     jobs[:] = [j for j in jobs
                if j["apply_url"] in previous or j["date_posted"] >= oldest]
 
+# Age cap: nothing posted more than this many days ago goes on the board.
+MAX_JOB_AGE_DAYS = 45
+cap = str(date.today() - timedelta(days=MAX_JOB_AGE_DAYS))
+jobs[:] = [j for j in jobs if j["date_posted"] >= cap]
+
 log.info("Total jobs after filtering: %d", len(jobs))
 
 root = ET.Element("jobs")
