@@ -1,18 +1,18 @@
 {
   "2027-01-02": {
-    "total": 419,
+    "total": 369,
     "by_category": {
-      "Government & Policy": 99,
-      "Public Affairs & Lobbying": 78,
-      "Political Campaigns": 68,
+      "Government & Policy": 96,
+      "Public Affairs & Lobbying": 74,
+      "Political Campaigns": 62,
       "Nonprofit Advocacy": 12,
-      "Communications & PR": 86,
-      "Political Media": 76
+      "Communications & PR": 52,
+      "Political Media": 73
     },
     "by_location_type": {
-      "Hybrid": 31,
-      "Remote": 91,
-      "Onsite": 297
+      "Hybrid": 28,
+      "Remote": 84,
+      "Onsite": 257
     },
     "companies": [
       "ACLU",
@@ -28,7 +28,6 @@
       "Democracy Forward",
       "EMILY's List",
       "Global Strategy Group",
-      "Golin",
       "Human Rights Watch",
       "Industrious Labs",
       "InkHouse",
@@ -49,8 +48,7 @@
       "Stand Together",
       "State Affairs",
       "The Free Press",
-      "Vox Media",
-      "Weber Shandwick"
+      "Vox Media"
     ]
   }
 }
