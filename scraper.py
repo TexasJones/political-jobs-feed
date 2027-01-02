@@ -46,6 +46,7 @@ BROWSER_HEADERS = {
 # ─────────────────────────────────────────────
 
 GREENHOUSE_BOARDS = [
+    "anthropic",                # policy/government affairs titles only, see below
     # Civil rights & advocacy
     "aclu",
     "southernpovertylawcenter",
@@ -128,6 +129,7 @@ GREENHOUSE_BOARDS = [
 ]
 
 GREENHOUSE_NAMES = {
+    "anthropic": "Anthropic",
     "aclu": "ACLU",
     "southernpovertylawcenter": "Southern Poverty Law Center",
     "democracyforward": "Democracy Forward",
@@ -162,6 +164,7 @@ GREENHOUSE_NAMES = {
 }
 
 LEVER_COMPANIES = [
+    "dga",                      # Democratic Governors Association
     # Progressive political orgs
     "emilyslist",               # EMILY's List — confirmed working
     # Public affairs & comms firms
@@ -206,6 +209,7 @@ LEVER_COMPANIES = [
 ]
 
 LEVER_NAMES = {
+    "dga": "Democratic Governors Association",
     "emilyslist": "EMILY's List",
     "globalstrategygroup": "Global Strategy Group",
     "fiscalnote": "FiscalNote",
@@ -380,11 +384,13 @@ def is_us_posting(location: str, title: str) -> bool:
 # Find a company's board slug from its public careers URL:
 #   https://jobs.ashbyhq.com/{slug}
 ASHBY_BOARDS = [
+    "openai",                  # policy/government affairs titles only, see below
     "bantamcommunications",   # Bantam Communications — energy/advocacy public affairs campaigns
     "morningconsult",         # Morning Consult — DC polling/decision intelligence for advocacy & policy clients
 ]
 
 ASHBY_NAMES = {
+    "openai": "OpenAI",
     "bantamcommunications": "Bantam Communications",
     "morningconsult": "Morning Consult",
 }
@@ -409,6 +415,20 @@ POLICY_KEYWORD_SIGNALS = [
 ]
 
 
+# Large tech employers: keep a job only if its TITLE is clearly government,
+# political or public-policy work.
+POLICY_TITLE_ONLY_BOARDS = {"anthropic", "openai"}
+POLICY_TITLE_TERMS = (
+    "government affairs", "government relations", "public policy", "public affairs",
+    "political", "legislative", "federal policy", "state policy", "us policy",
+    "policy communications", "policy advocacy",
+)
+
+
+def is_policy_title(title: str) -> bool:
+    return any(term in title.lower() for term in POLICY_TITLE_TERMS)
+
+
 def has_policy_signal(title: str, desc: str = "") -> bool:
     text = f"{title} {desc}".lower()
     return any(signal in text for signal in POLICY_KEYWORD_SIGNALS)
@@ -417,10 +437,12 @@ def has_policy_signal(title: str, desc: str = "") -> bool:
 # Find a company's board slug from its public careers URL:
 #   https://ats.rippling.com/{slug}/jobs
 RIPPLING_BOARDS = [
+    "ndi_careers",                   # National Democratic Institute
     "indivisible-project-careers",   # Indivisible — confirmed working
 ]
 
 RIPPLING_NAMES = {
+    "ndi_careers": "National Democratic Institute",
     "indivisible-project-careers": "Indivisible",
 }
 
@@ -1283,6 +1305,9 @@ def fetch_greenhouse():
                 # Best available proxy for posted date — see module note above.
                 posted = j.get("first_published") or j.get("updated_at", "")
 
+                if board in POLICY_TITLE_ONLY_BOARDS and not is_policy_title(title):
+                    continue
+
                 if board in GREENHOUSE_US_ONLY_BOARDS and not is_us_posting(location, title):
                     log.info("Skipping (non-US office): %s @ %s [%s]", title, display_name, location)
                     continue
@@ -1405,6 +1430,9 @@ def fetch_ashby():
                     or f"https://jobs.ashbyhq.com/{board}/{job_id}"
                 )
                 posted = j.get("publishedAt", "")
+
+                if board in POLICY_TITLE_ONLY_BOARDS and not is_policy_title(title):
+                    continue
 
                 if board in ASHBY_REQUIRE_POLICY_KEYWORD_BOARDS and not has_policy_signal(title, desc):
                     log.info("Skipping (no policy/advocacy signal): %s @ %s", title, display_name)
